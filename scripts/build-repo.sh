@@ -10,7 +10,8 @@
 #   <out>/dists/stable/main/binary-amd64/Packages{,.gz,.xz}
 #   <out>/dists/stable/main/dep11/   AppStream catalogue and icons, so GNOME
 #                                    Software and KDE Discover list the apps
-#   <out>/media/                     screenshots the catalogue points to
+#   <out>/media/                     icons by URL, for the catalogue
+#   <out>/screenshots/<app>/         screenshots the apps' metainfo links to
 #   <out>/archdukemedia.gpg, archdukemedia.asc, archdukemedia.sources, index.html
 #   <out>/<package>.deb   the newest version, for download links
 set -euo pipefail
@@ -26,6 +27,9 @@ PACKAGES=" theatre herald merchant tvcast bittrader "
 rm -rf "$OUT"
 mkdir -p "$OUT/pool/main" "$OUT/dists/stable/main/binary-amd64"
 cp "$ROOT"/site/* "$OUT/"
+# Screenshots fetch-debs.sh got from the apps, at the URLs their metainfo
+# gives (the AppStream catalogue links to them there).
+if [ -d "$DEBS/screenshots" ]; then cp -r "$DEBS/screenshots" "$OUT/screenshots"; fi
 
 count=0
 for deb in "$DEBS"/*.deb; do
@@ -76,6 +80,7 @@ if command -v appstream-generator >/dev/null; then
   "ArchiveRoot": "$PWD",
   "Backend": "debian",
   "MediaBaseUrl": "https://archdukemedia.github.io/apt/media",
+  "Features": { "createScreenshotsStore": false, "noDownloads": true },
   "Suites": { "stable": { "sections": ["main"], "architectures": ["amd64"] } },
   "Icons": {
     "48x48": {"cached": true}, "48x48@2": {"cached": true},
@@ -97,12 +102,23 @@ CONFIG
       exit 1
     fi
   done
+  # Software centres show screenshots from their URLs; ours must be here.
+  missing=0
+  for url in $(zcat "$CATALOGUE/Components-amd64.yml.gz" |
+               grep -o 'https://archdukemedia.github.io/apt/screenshots/[^ ]*' | sort -u); do
+    if [ ! -f "screenshots/${url#https://archdukemedia.github.io/apt/screenshots/}" ]; then
+      echo "::error::the catalogue links to $url, which isn't in the repository" >&2; missing=1
+    fi
+  done
+  [ "$missing" = 0 ] || exit 1
   install -d dists/stable/main/dep11
   cp "$CATALOGUE"/Components-amd64.yml.* "$CATALOGUE"/icons-*.tar.gz dists/stable/main/dep11/
   # apt only fetches an index whose uncompressed form is listed in Release
   # (it checks the unpacked file against it), as for Packages above.
   gzip -dk dists/stable/main/dep11/*.gz
-  # Icons and screenshots by URL, under MediaBaseUrl.
+  # Icons by URL, under MediaBaseUrl. (Screenshots stay at the URLs the
+  # metainfo gives: with no downloads, the generator doesn't need them to be
+  # online yet, as they aren't on a first publish.)
   cp -a "$WORK/export/media" media
   rm -rf "$WORK"
 elif [ -n "${GITHUB_ACTIONS:-}" ]; then
