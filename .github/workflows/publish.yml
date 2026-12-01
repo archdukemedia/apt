@@ -56,6 +56,14 @@ jobs:
           printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
 
+      # Reads each app's metainfo and icons out of the .debs for the AppStream
+      # catalogue that GNOME Software and KDE Discover show (optipng keeps
+      # the icons small).
+      - name: Install the AppStream generator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends appstream-generator optipng >/dev/null
+
       - name: Build and sign the repository
         run: scripts/build-repo.sh "$RUNNER_TEMP/debs" _site
 

@@ -8,6 +8,9 @@
 #   <out>/pool/main/<letter>/<package>/<package>_<version>_amd64.deb
 #   <out>/dists/stable/{Release,InRelease,Release.gpg}
 #   <out>/dists/stable/main/binary-amd64/Packages{,.gz,.xz}
+#   <out>/dists/stable/main/dep11/   AppStream catalogue and icons, so GNOME
+#                                    Software and KDE Discover list the apps
+#   <out>/media/                     screenshots the catalogue points to
 #   <out>/archdukemedia.gpg, archdukemedia.asc, archdukemedia.sources, index.html
 #   <out>/<package>.deb   the newest version, for download links
 set -euo pipefail
@@ -57,6 +60,56 @@ BIN=dists/stable/main/binary-amd64
 apt-ftparchive packages pool/main > "$BIN/Packages"
 gzip -9nk "$BIN/Packages"
 xz -9k "$BIN/Packages"
+
+# The AppStream catalogue: what software centres (GNOME Software, KDE
+# Discover) read to show the apps as apps, with name, icon, description and
+# release notes, rather than as bare packages. apt downloads it with the
+# package lists (the "appstream" package's apt config asks for main/dep11/*).
+# appstream-generator reads each app's metainfo and icons out of the .debs,
+# so it must be in the Release file below to be signed. Locally, without
+# the generator, the repository is built without it; CI always has it.
+if command -v appstream-generator >/dev/null; then
+  WORK="$(mktemp -d)"
+  cat > "$WORK/asgen-config.json" <<CONFIG
+{
+  "ProjectName": "archdukemedia",
+  "ArchiveRoot": "$PWD",
+  "Backend": "debian",
+  "MediaBaseUrl": "https://archdukemedia.github.io/apt/media",
+  "Suites": { "stable": { "sections": ["main"], "architectures": ["amd64"] } },
+  "Icons": {
+    "48x48": {"cached": true}, "48x48@2": {"cached": true},
+    "64x64": {"cached": true}, "64x64@2": {"cached": true},
+    "128x128": {"cached": true}, "128x128@2": {"cached": true}
+  }
+}
+CONFIG
+  appstream-generator process --workspace "$WORK" stable
+  CATALOGUE="$WORK/export/data/stable/main"
+  # Every app must be in it, or it would quietly vanish from Software. (An
+  # app is left out when its .deb has no DEBIAN/md5sums, or its metainfo or
+  # icon has a problem; the hints say which.)
+  for pkg in theatre herald merchant; do
+    if grep -q "^Package: $pkg\$" "$BIN/Packages" &&
+       ! zgrep -qs "^Package: $pkg\$" "$CATALOGUE/Components-amd64.yml.gz"; then
+      echo "::error::$pkg is missing from the AppStream catalogue. Hints:" >&2
+      zcat "$WORK"/export/hints/stable/main/Hints-amd64.json.gz >&2 || true
+      exit 1
+    fi
+  done
+  install -d dists/stable/main/dep11
+  cp "$CATALOGUE"/Components-amd64.yml.* "$CATALOGUE"/icons-*.tar.gz dists/stable/main/dep11/
+  # apt only fetches an index whose uncompressed form is listed in Release
+  # (it checks the unpacked file against it), as for Packages above.
+  gzip -dk dists/stable/main/dep11/*.gz
+  # Icons and screenshots by URL, under MediaBaseUrl.
+  cp -a "$WORK/export/media" media
+  rm -rf "$WORK"
+elif [ -n "${GITHUB_ACTIONS:-}" ]; then
+  echo "::error::appstream-generator is not installed" >&2; exit 1
+else
+  echo "appstream-generator not found: building without the AppStream catalogue" >&2
+fi
 
 apt-ftparchive \
   -o APT::FTPArchive::Release::Origin="Arch-Duke Media" \
