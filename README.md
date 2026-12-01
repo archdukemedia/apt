@@ -29,14 +29,19 @@ sudo apt install theatre herald merchant
 
 The signing key's fingerprint is `AB9E FDAD BAD8 571D FC20  DC82 457D E12A 62F3 AD84`. The key is trusted only for this repository (`Signed-By` in the `.sources` file), not for the rest of your system.
 
+### In Software and Discover
+
+Once the repository is added (either way above), Theatre, Herald and Merchant show up in GNOME Software and KDE Discover like any other app, with their icon, description and release notes: search for them by name, or for things like "cast to tv". Installing or updating from there uses this repository. (Computers without the repository don't see them; that would need Flathub.)
+
 To remove the repository: `sudo rm /etc/apt/sources.list.d/archdukemedia.sources /etc/apt/keyrings/archdukemedia.gpg && sudo apt update`.
 
 ## How it works
 
 - **Hosted on GitHub Pages** at https://archdukemedia.github.io/apt/. This git repository holds only the scripts, the workflow and the public key; no `.deb` is ever committed.
-- **The apps' GitHub Releases are the source of truth.** The **Publish** workflow (`.github/workflows/publish.yml`) downloads the `.deb` of the newest 3 releases of each app (`scripts/fetch-debs.sh`), so people can go back a version with `sudo apt install theatre=<version>`; then it builds the repository with `apt-ftparchive` and signs it (`scripts/build-repo.sh`). Nothing is kept between runs, so there is no state to get out of step.
+- **The apps' GitHub Releases are the source of truth.** The **Publish** workflow (`.github/workflows/publish.yml`) downloads the `.deb` of the newest 3 releases of each app (`scripts/fetch-debs.sh`), so people can go back a version with `sudo apt install theatre=<version>`; then it builds the repository with `apt-ftparchive`, adds the AppStream catalogue with `appstream-generator`, and signs it (`scripts/build-repo.sh`). Nothing is kept between runs, so there is no state to get out of step.
 - **When it runs:** each app's Release workflow sends a `repository_dispatch` (`app-released`) after publishing a release; also on every push to main, by hand (*Actions → Publish → Run workflow*), and once a day as a safety net.
-- **Checked on clean systems:** after publishing, the workflow follows the steps above word for word in fresh `ubuntu:24.04` and `debian:trixie` containers, installs all three apps, checks every program finds its libraries, and checks that an older Theatre upgrades with `apt upgrade` (`scripts/check-install.sh`).
+- **The AppStream catalogue** (`dists/stable/main/dep11/`) is what software centres read to show the apps as apps. `appstream-generator` builds it from each `.deb`'s metainfo (`/usr/share/metainfo/`) and icons, which it finds through the package's `DEBIAN/md5sums`. The build fails if an app with a package here is missing from it, printing the generator's hints. **Screenshots** are published here too, because the app repositories are private: an app's metainfo points them at `https://archdukemedia.github.io/apt/screenshots/<app>/<file>`, and `scripts/fetch-debs.sh` copies `docs/images/<file>` from the app repository at its newest release's tag. The catalogue keeps those URLs as they are (the generator doesn't download them, so a first publish works), and the build fails if it links to a screenshot that isn't here.
+- **Checked on clean systems:** after publishing, the workflow follows the steps above word for word in fresh `ubuntu:24.04` and `debian:trixie` containers, installs all three apps, checks every program finds its libraries and that each app is in the AppStream catalogue with its icon, and checks that an older Theatre upgrades with `apt upgrade` (`scripts/check-install.sh`).
 - **One suite, `stable`.** The apps are built on Ubuntu 24.04 and each package lists the library versions it needs, so the same packages serve every supported system.
 
 ### Layout
@@ -49,6 +54,10 @@ volpesmedia.gpg, volpesmedia.asc,         the same key, and a source file pointi
 theatre.deb, herald.deb, merchant.deb     the newest version of each app, for download links
 dists/stable/{InRelease,Release,Release.gpg}
 dists/stable/main/binary-amd64/Packages{,.gz,.xz}
+dists/stable/main/dep11/Components-amd64.yml{,.gz,.xz}   AppStream catalogue
+dists/stable/main/dep11/icons-<size>.tar{,.gz}           its icons
+media/                                    icons by URL, for the catalogue
+screenshots/<app>/<file>.png              screenshots the apps' metainfo links to
 pool/main/<letter>/<package>/<package>_<version>_amd64.deb
 ```
 
@@ -67,6 +76,8 @@ Rotating the signing key: make a new key, replace `site/archdukemedia.gpg` and `
 GH_TOKEN=$(gh auth token) scripts/fetch-debs.sh /tmp/debs
 UNSIGNED=1 scripts/build-repo.sh /tmp/debs /tmp/apt-site
 ```
+
+Without `appstream-generator` installed (`sudo apt install appstream-generator`) the local build leaves out the AppStream catalogue; CI always includes it.
 
 ## Contributing
 

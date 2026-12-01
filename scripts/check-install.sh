@@ -2,7 +2,8 @@
 # Checks the published repository the way a new user meets it: on a clean
 # system (run as root in a fresh ubuntu:24.04 or debian:trixie container),
 # follow the README's steps word for word, install all three apps, check
-# every program finds its libraries, then check an older version upgrades.
+# every program finds its libraries and that software centres can list the
+# apps, then check an older version upgrades.
 #   scripts/check-install.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -10,7 +11,9 @@ APPS=(theatre herald merchant)
 
 # A desktop already has these; a bare container doesn't.
 apt-get update -qq
-apt-get install -y -qq wget ca-certificates >/dev/null
+# "appstream" is what makes apt fetch the AppStream catalogue, as on any
+# desktop with GNOME Software or KDE Discover.
+apt-get install -y -qq wget ca-certificates appstream >/dev/null
 sudo() { "$@"; }   # containers run as root and have no sudo
 
 echo "== The README's steps"
@@ -29,6 +32,17 @@ for app in "${APPS[@]}"; do
       echo "::error::$bin is missing libraries"; status=1
     fi
   done
+done
+
+echo "== Software centres list the apps (the AppStream catalogue)"
+appstreamcli refresh-cache --force >/dev/null
+for id in Theatre Herald Merchant; do
+  if appstreamcli get "io.github.archdukemedia.$id" | grep -q '^Icon:'; then
+    echo "io.github.archdukemedia.$id is listed, with its icon"
+  else
+    appstreamcli get "io.github.archdukemedia.$id" || true
+    echo "::error::io.github.archdukemedia.$id is not in the AppStream catalogue with an icon"; status=1
+  fi
 done
 
 echo "== The download links give the newest version"
