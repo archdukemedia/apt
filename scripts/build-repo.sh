@@ -22,7 +22,7 @@ OUT="${2:?usage: build-repo.sh <debs-dir> <out-dir>}"
 # Ubuntu already uses, so those are left out on purpose) and then as
 # "bittrader"; Herald was packaged as "tvcast". The old names are kept so
 # their older versions stay installable.
-PACKAGES=" theatre herald merchant tvcast bittrader "
+PACKAGES=" theatre herald merchant moat tvcast bittrader "
 
 rm -rf "$OUT"
 mkdir -p "$OUT/pool/main" "$OUT/dists/stable/main/binary-amd64"
@@ -94,7 +94,7 @@ CONFIG
   # Every app must be in it, or it would quietly vanish from Software. (An
   # app is left out when its .deb has no DEBIAN/md5sums, or its metainfo or
   # icon has a problem; the hints say which.)
-  for pkg in theatre herald merchant; do
+  for pkg in theatre herald merchant moat; do
     if grep -q "^Package: $pkg\$" "$BIN/Packages" &&
        ! zgrep -qs "^Package: $pkg\$" "$CATALOGUE/Components-amd64.yml.gz"; then
       echo "::error::$pkg is missing from the AppStream catalogue. Hints:" >&2
@@ -134,7 +134,7 @@ apt-ftparchive \
   -o APT::FTPArchive::Release::Codename="stable" \
   -o APT::FTPArchive::Release::Architectures="amd64" \
   -o APT::FTPArchive::Release::Components="main" \
-  -o APT::FTPArchive::Release::Description="Theatre, Herald and Merchant from Arch-Duke Media" \
+  -o APT::FTPArchive::Release::Description="Theatre, Herald, Merchant and Moat from Arch-Duke Media" \
   release dists/stable > "$TMP_RELEASE"
 mv "$TMP_RELEASE" dists/stable/Release
 chmod 644 dists/stable/Release

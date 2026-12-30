@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Checks the published repository the way a new user meets it: on a clean
 # system (run as root in a fresh ubuntu:24.04 or debian:trixie container),
-# follow the README's steps word for word, install all three apps, check
+# follow the README's steps word for word, install all four apps, check
 # every program finds its libraries and that software centres can list the
 # apps, then check an older version upgrades.
 #   scripts/check-install.sh
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-APPS=(theatre herald merchant)
+APPS=(theatre herald merchant moat)
 
 # A desktop already has these; a bare container doesn't.
 apt-get update -qq
@@ -36,7 +36,7 @@ done
 
 echo "== Software centres list the apps (the AppStream catalogue)"
 appstreamcli refresh-cache --force >/dev/null
-for id in Theatre Herald Merchant; do
+for id in Theatre Herald Merchant Moat; do
   if appstreamcli get "io.github.archdukemedia.$id" | grep -q '^Icon:'; then
     echo "io.github.archdukemedia.$id is listed, with its icon"
   else
